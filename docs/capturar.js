@@ -27,8 +27,7 @@
     if (!(dados.ofertas || dados.cupons || []).length) { if (abaPronta) abaPronta.close(); alert(vazio); return; }
     dados.capturado_em = new Date().toISOString();
     var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(dados))));
-    // ?v= evita que o navegador abra uma versão antiga do painel guardada em cache
-    var destino = PAINEL + '?v=' + Date.now() + '#importar=' + encodeURIComponent(b64);
+    var destino = PAINEL + '#importar=' + encodeURIComponent(b64);
     if (abaPronta && !abaPronta.closed) { abaPronta.location.href = destino; return; }
     var aba = window.open(destino, 'garimpeiml');
     if (!aba) location.href = destino; // bloqueador de pop-up: abre na mesma aba
@@ -88,91 +87,38 @@
     return;
   }
 
-  // ---------- Páginas de produtos: varredura + links de afiliado automáticos
-  // Lê os produtos da página aberta e, se forem poucos, também as páginas de Ofertas do ML,
-  // até juntar META produtos com desconto. Depois gera os links meli.la de todos
-  // pelo mesmo serviço do Gerador de links da Central (usa a sua sessão logada).
-  var META = 150, MAX_PAG_OFERTAS = 8, LOTE = 20;
+  // ---------- Páginas de produtos
   var vistos = {}, ofertas = [];
-  function produtosDa(raiz, origem) {
-    raiz.querySelectorAll('.poly-card').forEach(function (card) {
-      var a = card.querySelector('a.poly-component__title') || card.querySelector('a[href*="MLB"]');
-      if (!a) return;
-      var u = new URL(a.getAttribute('href'), location.href);
-      var url = u.origin + u.pathname;
-      var id = (url.match(/MLBU?-?\d+/) || [url])[0].replace('-', '');
-      if (vistos[id]) return;
-      var preco = valor(card.querySelector('.poly-price__current .andes-money-amount'));
-      var orig = valor(card.querySelector('.andes-money-amount--previous'));
-      if (!preco || !orig || orig <= preco) return; // só produtos com desconto
-      var disc = card.querySelector('.andes-money-amount__discount, .poly-price__disc-label');
-      var pill = card.querySelector('.poly-component__chip') || card.querySelector('.poly-pill__pill');
-      var com = pill && /GANHOS[^%]*?(\d+)\s*%/i.exec(pill.textContent);
-      var cupom = txt(card.querySelector('.poly-coupons__pill')).replace(/R\$\s*/g, 'R$ ');
-      var frete = /frete gr[aá]tis|chegar[aá] gr[aá]tis/i.test(card.textContent);
-      vistos[id] = 1;
-      ofertas.push({
-        id: id, titulo: a.textContent.trim(), preco: preco, preco_original: orig,
-        desconto: Math.round((1 - preco / orig) * 100),
-        pix: !!(disc && /pix/i.test(disc.textContent)),
-        comissao: com ? +com[1] : null, cupom: cupom || null, frete_gratis: frete,
-        url: url, imagem: imagem(card.querySelector('img')), busca: origem
-      });
+  document.querySelectorAll('.poly-card').forEach(function (card) {
+    var a = card.querySelector('a.poly-component__title') || card.querySelector('a[href*="MLB"]');
+    if (!a) return;
+    var u = new URL(a.href, location.href);
+    var url = u.origin + u.pathname;
+    var id = (url.match(/MLBU?-?\d+/) || [url])[0].replace('-', '');
+    if (vistos[id]) return;
+    var preco = valor(card.querySelector('.poly-price__current .andes-money-amount'));
+    var orig = valor(card.querySelector('.andes-money-amount--previous'));
+    if (!preco || !orig || orig <= preco) return; // só produtos com desconto
+    var disc = card.querySelector('.andes-money-amount__discount, .poly-price__disc-label');
+    var pill = card.querySelector('.poly-component__chip') || card.querySelector('.poly-pill__pill');
+    var com = pill && /GANHOS[^%]*?(\d+)\s*%/i.exec(pill.textContent);
+    var cupom = txt(card.querySelector('.poly-coupons__pill')).replace(/R\$\s*/g, 'R$ ');
+    var frete = /frete gr[aá]tis|chegar[aá] gr[aá]tis/i.test(card.textContent);
+    vistos[id] = 1;
+    ofertas.push({
+      id: id,
+      titulo: a.textContent.trim(),
+      preco: preco,
+      preco_original: orig,
+      desconto: Math.round((1 - preco / orig) * 100),
+      pix: !!(disc && /pix/i.test(disc.textContent)),
+      comissao: com ? +com[1] : null,
+      cupom: cupom || null,
+      frete_gratis: frete,
+      url: url,
+      imagem: imagem(card.querySelector('img')),
+      busca: 'central'
     });
-  }
-  async function pagina(url) {
-    var r = await fetch(url, { credentials: 'include' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return new DOMParser().parseFromString(await r.text(), 'text/html');
-  }
-  async function gerarLinks(lista, avisar) {
-    var gerador = await pagina('/afiliados/linkbuilder');
-    var meta = document.querySelector('meta[name=csrf-token]') || gerador.querySelector('meta[name=csrf-token]');
-    var html = gerador.documentElement.innerHTML;
-    var tags = [], re = /"tag":"([^"]+)","in_use":(true|false)/g, m;
-    while ((m = re.exec(html))) tags.push({ tag: m[1], uso: m[2] === 'true' });
-    var tag = (tags.filter(function (t) { return t.uso; })[0] || tags[0] || {}).tag;
-    if (!meta || !tag) throw new Error('não achei sua etiqueta de afiliado');
-    var feitos = 0;
-    for (var i = 0; i < lista.length; i += LOTE) {
-      var lote = lista.slice(i, i + LOTE);
-      avisar('gerando links de afiliado… ' + feitos + ' de ' + lista.length);
-      var r = await fetch('/affiliate-program/api/v2/affiliates/linkbuilder/createLink', {
-        method: 'POST', credentials: 'include',
-        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'x-csrf-token': meta.content },
-        body: JSON.stringify({ urls: lote.map(function (o) { return o.url; }), tag: tag })
-      });
-      var j = await r.json().catch(function () { return null; });
-      if (!r.ok || !j || !j.urls) { if (i === 0) throw new Error('o ML recusou (' + r.status + ')'); continue; }
-      var porUrl = {};
-      j.urls.forEach(function (x) { if (x.short_url) porUrl[(x.origin_url || '').split('?')[0].split('#')[0]] = x.short_url; });
-      lote.forEach(function (o, k) {
-        var curto = porUrl[o.url] || (j.urls.length === lote.length && j.urls[k].short_url) || '';
-        if (/^https:\/\/meli\.la\//.test(curto)) { o.link = curto; feitos++; }
-      });
-    }
-    return { feitos: feitos, tag: tag };
-  }
-
-  produtosDa(document, /afiliados/.test(location.pathname) ? 'central' : 'pagina');
-  var abaP = window.open('about:blank', 'garimpeiml');
-  var caixa = document.createElement('div');
-  caixa.style.cssText = 'position:fixed;top:12px;right:12px;z-index:99999;background:#2d3277;color:#fff;padding:12px 16px;border-radius:10px;font:600 15px system-ui;max-width:340px';
-  document.body.appendChild(caixa);
-  function avisar(t) { caixa.textContent = 'GarimpeiML: ' + t; }
-  (async function () {
-    for (var p = 1; p <= MAX_PAG_OFERTAS && ofertas.length < META; p++) {
-      avisar('procurando ofertas… ' + ofertas.length + ' de ' + META + ' (página ' + p + ')');
-      try { produtosDa(await pagina('/ofertas?page=' + p), 'ofertas'); } catch (e) { break; }
-    }
-    var info = '';
-    try {
-      var g = await gerarLinks(ofertas, avisar);
-      info = g.feitos + ' links gerados';
-    } catch (e) {
-      info = 'links não gerados: ' + e.message;
-    }
-    caixa.remove();
-    enviar({ ofertas: ofertas, info: info }, 'GarimpeiML: não achei produtos com desconto.', abaP);
-  })();
+  });
+  enviar({ ofertas: ofertas }, 'GarimpeiML: não achei produtos com desconto nesta página. Role a página para carregar mais e tente de novo.');
 })();

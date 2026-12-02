@@ -253,12 +253,8 @@ function importarDaUrl() {
     const novas = (d.ofertas || []).map(o => ({ ...o, capturado_em: agora }));
     const antigas = LS.get('capturadas', []);
     const ids = new Set(novas.map(o => o.id));
-    LS.set('capturadas', [...novas, ...antigas.filter(o => !ids.has(o.id))].slice(0, 250));
-    // links de afiliado já gerados pelo botão: entram direto, sem passar pelo Gerador
-    let comLink = 0;
-    for (const o of novas) if (o.link && linkValido(o.link)) { estado[o.id] = { ...(estado[o.id] || {}), link: o.link }; comLink++; }
-    salvar();
-    return { ofertas: novas.length, links: comLink, info: d.info || '' };
+    LS.set('capturadas', [...novas, ...antigas.filter(o => !ids.has(o.id))].slice(0, 80));
+    return { ofertas: novas.length };
   } catch (e) {
     toast('Não consegui ler a captura. Tente de novo.');
     return 0;
@@ -273,8 +269,6 @@ function capturadasValidas() {
 }
 
 async function carregar() {
-  // relê o que está salvo: outra aba do painel pode ter mudado links/postadas
-  estado = LS.get('estado', {});
   const importadas = importarDaUrl();
   let doRobo = [], quando = null;
   try {
@@ -294,7 +288,7 @@ async function carregar() {
   salvar();
   desenhar();
   desenharCupons();
-  if (importadas && importadas.ofertas) { filtro = importadas.links ? 'prontas' : 'todas'; marcarFiltro(); toast(`${importadas.ofertas} ofertas capturadas ✓` + (importadas.links ? ` · ${importadas.links} com link pronto` : (importadas.info ? ` · ${importadas.info}` : ''))); }
+  if (importadas && importadas.ofertas) { filtro = 'todas'; marcarFiltro(); toast(`${importadas.ofertas} ofertas capturadas ✓`); }
   if (importadas && importadas.cupons) { $('#cupons').scrollIntoView({ behavior: 'smooth' }); toast(`${importadas.cupons} cupons capturados ✓`); }
 }
 
@@ -514,8 +508,6 @@ $('#limparCodigo').addEventListener('click', () => { $('#codigoPadrao').value = 
 $('#limparCapt').addEventListener('click', () => {
   if (confirm('Tirar do painel todas as ofertas capturadas da Central?')) { LS.set('capturadas', []); carregar(); }
 });
-// outra aba salvou algo: atualiza esta sem apagar nada
-window.addEventListener('storage', e => { if (e.key && e.key.startsWith('gml:') && !/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')) carregar(); });
 window.addEventListener('hashchange', () => { if (location.hash.startsWith('#importar=')) carregar(); });
 // O robô traz ofertas novas a cada 30 min: ao voltar para o painel, busca de novo
 // (se faz mais de 10 min), sem mexer no que está sendo digitado.
