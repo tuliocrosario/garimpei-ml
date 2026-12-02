@@ -273,6 +273,8 @@ function capturadasValidas() {
 }
 
 async function carregar() {
+  // relê o que está salvo: outra aba do painel pode ter mudado links/postadas
+  estado = LS.get('estado', {});
   const importadas = importarDaUrl();
   let doRobo = [], quando = null;
   try {
@@ -512,6 +514,8 @@ $('#limparCodigo').addEventListener('click', () => { $('#codigoPadrao').value = 
 $('#limparCapt').addEventListener('click', () => {
   if (confirm('Tirar do painel todas as ofertas capturadas da Central?')) { LS.set('capturadas', []); carregar(); }
 });
+// outra aba salvou algo: atualiza esta sem apagar nada
+window.addEventListener('storage', e => { if (e.key && e.key.startsWith('gml:') && !/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||'')) carregar(); });
 window.addEventListener('hashchange', () => { if (location.hash.startsWith('#importar=')) carregar(); });
 // O robô traz ofertas novas a cada 30 min: ao voltar para o painel, busca de novo
 // (se faz mais de 10 min), sem mexer no que está sendo digitado.
