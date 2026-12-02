@@ -185,7 +185,7 @@ def rodada(token, cfg):
 
     termos = cfg["buscas"][:]
     random.shuffle(termos)
-    termos = termos[: max(6, cfg["ofertas_por_rodada"] // 2)]
+    termos = termos[: cfg.get("buscas_por_rodada", 6)]
 
     candidatos = {}
     for termo in termos:
@@ -215,23 +215,39 @@ def rodada(token, cfg):
         if len(escolhidas) >= cfg["ofertas_por_rodada"]:
             break
 
-    if not escolhidas:
-        print(f"Nenhuma oferta nova ({len(candidatos)} candidatas). Mantive o painel anterior.")
-        salvar_json(HISTORICO, hist)
-        return
-
     for o in escolhidas:
         o["imagem"] = baixar_imagem(o) or o["imagem_ml"]
+        o["encontrada_em"] = agora.isoformat()
         hist[o["id"]] = agora.isoformat()
 
     salvar_json(HISTORICO, hist)
-    publicar(escolhidas, agora)
-    print(f"OK: {len(escolhidas)} ofertas novas (de {len(candidatos)} candidatas, {len(termos)} buscas).")
+    total = publicar(escolhidas, agora, cfg)
+    print(f"OK: {len(escolhidas)} ofertas novas (de {len(candidatos)} candidatas, "
+          f"{len(termos)} buscas). Painel com {total}.")
 
 
-def publicar(ofertas, agora):
+def publicar(novas, agora, cfg=None):
+    """O painel acumula as ofertas das últimas horas: as novas entram no topo."""
+    cfg = cfg or {}
+    horas = cfg.get("horas_no_painel", 24)
+    maximo = cfg.get("maximo_no_painel", 60)
+    limite = agora - timedelta(hours=horas)
+    ids_novas = {o["id"] for o in novas}
+    antigas = []
+    for o in carregar_json(SAIDA, {}).get("ofertas", []):
+        try:
+            quando = datetime.fromisoformat(o.get("encontrada_em", ""))
+        except ValueError:
+            continue
+        if o["id"] not in ids_novas and quando > limite:
+            antigas.append(o)
+    ofertas = (novas + antigas)[:maximo]
+    if not novas and len(antigas) == len(carregar_json(SAIDA, {}).get("ofertas", [])):
+        print("Nenhuma oferta nova; painel mantido.")
+        return len(ofertas)
     salvar_json(SAIDA, {"atualizado_em": agora.isoformat(), "ofertas": ofertas})
     limpar_imagens({o["id"] for o in ofertas})
+    return len(ofertas)
 
 
 def demo():
@@ -248,7 +264,7 @@ def demo():
             "id": f"MLBDEMO{i}", "titulo": t, "preco": p, "preco_original": o,
             "desconto": round((1 - p / o) * 100), "frete_gratis": f,
             "url": "https://www.mercadolivre.com.br/ofertas", "imagem": "", "imagem_ml": "",
-            "busca": "demo"})
+            "busca": "demo", "encontrada_em": datetime.now(BRT).isoformat()})
     publicar(ofertas, datetime.now(BRT))
     print(f"Demo: {len(ofertas)} ofertas de exemplo em docs/ofertas.json")
 
