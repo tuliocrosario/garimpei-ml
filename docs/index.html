@@ -72,6 +72,12 @@
   .acoes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
   @media (min-width: 520px) { .acoes { grid-template-columns: repeat(4, 1fr); } }
   .com { color: var(--ok); font-weight: 700; }
+  .cupom-tag { color: var(--warn); font-weight: 700; }
+  .lista-cupons { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  label.cupom { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+  label.cupom:last-child { border-bottom: 0; }
+  label.cupom small { display: block; color: var(--muted); font-size: 12px; }
+  label.cupom input { margin-top: 3px; }
   .acoes button { justify-content: center; padding: 8px 6px; font-size: 13.5px; }
   .acoes .zap { grid-column: 1 / -1; font-size: 15px; padding: 11px; }
   .acoes .zap:disabled { opacity: .45; cursor: not-allowed; }
@@ -99,6 +105,7 @@
     <div class="passo"><span class="n">0</span><div class="c">
       <b>Traga ofertas da sua Central</b>
       <p>No PC, abra a Central de Afiliados, role a página e clique no favorito <i>Capturar ofertas</i>.
+        Para os cupons do dia, clique nele na <a href="https://www.mercadolivre.com.br/cupons" target="_blank" rel="noopener">página de Cupons</a>.
         <a href="instalar.html">Instalar o botão</a></p>
     </div></div>
     <div class="passo"><span class="n">1</span><div class="c">
@@ -121,6 +128,16 @@
     </div></div>
   </section>
 
+  <section class="passos" id="cupons" hidden>
+    <h2>🎟️ Cupons do dia · <span id="qtdCupons"></span></h2>
+    <div id="listaCupons" class="lista-cupons"></div>
+    <pre class="msg" id="msgCupons" style="display:block;margin-top:10px"></pre>
+    <div class="linha">
+      <button class="zap" id="enviarCupons">Enviar cupons no WhatsApp</button>
+      <button id="copiarCupons">Copiar texto</button>
+    </div>
+  </section>
+
   <div class="filtros" id="filtros">
     <button data-f="todas" class="ativo">Todas</button>
     <button data-f="prontas">Prontas</button>
@@ -132,7 +149,7 @@
 
   <details class="modelo">
     <summary>Modelo da mensagem</summary>
-    <p class="ajuda">Use {titulo} {de} {por} {pix} {desconto} {frete} {link}. No WhatsApp: *negrito*, ~riscado~, _itálico_.</p>
+    <p class="ajuda">Use {titulo} {de} {por} {pix} {desconto} {frete} {cupom} {link}. No WhatsApp: *negrito*, ~riscado~, _itálico_.</p>
     <textarea id="modelo" rows="9"></textarea>
     <div class="linha" style="margin-top:8px">
       <button id="salvarModelo">Salvar modelo</button>
@@ -150,6 +167,7 @@ const MODELO_PADRAO = `🔥 *{titulo}*
 De ~R$ {de}~
 💰 *Por R$ {por}*{pix}  ({desconto}% OFF)
 {frete}
+{cupom}
 🛒 {link}
 
 _Preço sujeito a alteração_`;
@@ -178,15 +196,25 @@ async function copiar(texto) {
     ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok;
   }
 }
+// "R$ 1.709 com Cupom" -> preço final; "5% OFF com Cupom" -> desconto extra
+function textoCupom(c) {
+  const t = c.replace(/\s*com cupom\s*/i, '').trim();
+  return /OFF/i.test(t)
+    ? `🎟️ *+ ${t} com cupom* (ative na página do produto)`
+    : `🎟️ *Sai por ${t} com cupom* (ative na página do produto)`;
+}
 function mensagem(o) {
   const s = st(o.id);
-  return (LS.get('modelo', MODELO_PADRAO))
+  let modelo = LS.get('modelo', MODELO_PADRAO);
+  if (!modelo.includes('{cupom}')) modelo = modelo.replace('{link}', '{cupom}\n🛒 {link}').replace('🛒 {cupom}', '{cupom}');
+  return modelo
     .replaceAll('{titulo}', o.titulo)
     .replaceAll('{de}', brl(o.preco_original))
     .replaceAll('{por}', brl(o.preco))
     .replaceAll('{desconto}', o.desconto)
     .replaceAll('{pix}', o.pix ? ' no Pix' : '')
     .replaceAll('{frete}', o.frete_gratis ? '🚚 Frete grátis' : '')
+    .replaceAll('{cupom}', o.cupom ? textoCupom(o.cupom) : '')
     .replaceAll('{link}', s.link || '[link de afiliado]')
     .replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -201,11 +229,15 @@ function importarDaUrl() {
     const json = decodeURIComponent(escape(atob(decodeURIComponent(m[1]))));
     const d = JSON.parse(json);
     const agora = new Date().toISOString();
+    if (d.cupons) {
+      LS.set('cupons', { capturado_em: agora, lista: d.cupons, marcados: d.cupons.slice(0, 8).map(c => c.titulo) });
+      return { cupons: d.cupons.length };
+    }
     const novas = (d.ofertas || []).map(o => ({ ...o, capturado_em: agora }));
     const antigas = LS.get('capturadas', []);
     const ids = new Set(novas.map(o => o.id));
     LS.set('capturadas', [...novas, ...antigas.filter(o => !ids.has(o.id))].slice(0, 80));
-    return novas.length;
+    return { ofertas: novas.length };
   } catch (e) {
     toast('Não consegui ler a captura. Tente de novo.');
     return 0;
@@ -238,8 +270,60 @@ async function carregar() {
   for (const k of Object.keys(estado)) if (!ids.has(k)) delete estado[k];
   salvar();
   desenhar();
-  if (importadas) { filtro = 'todas'; marcarFiltro(); toast(`${importadas} ofertas capturadas da Central ✓`); }
+  desenharCupons();
+  if (importadas && importadas.ofertas) { filtro = 'todas'; marcarFiltro(); toast(`${importadas.ofertas} ofertas capturadas ✓`); }
+  if (importadas && importadas.cupons) { $('#cupons').scrollIntoView({ behavior: 'smooth' }); toast(`${importadas.cupons} cupons capturados ✓`); }
 }
+
+// ---------------- Cupons do dia (capturados na página de Cupons do ML)
+const HORAS_CUPONS = 24;
+function cuponsValidos() {
+  const c = LS.get('cupons', null);
+  if (!c || Date.now() - new Date(c.capturado_em) > HORAS_CUPONS * 36e5) return null;
+  return c;
+}
+function linhaCupom(c) {
+  const extras = [c.minimo];
+  if (/%/.test(c.titulo) && c.limite && !/10\.000/.test(c.limite)) extras.push('desconto até ' + c.limite);
+  if (/esgotando/i.test(c.prazo)) extras.push('⏳ acabando');
+  else if (/vence (hoje|amanh)/i.test(c.prazo)) extras.push('⏳ ' + c.prazo.toLowerCase());
+  return `✅ *${c.titulo}*` + extras.filter(Boolean).map(x => ' · ' + x).join('');
+}
+function mensagemCupons(c) {
+  const marc = c.lista.filter(x => c.marcados.includes(x.titulo));
+  return `🎟️ *CUPONS DO MERCADO LIVRE*\n\n${marc.map(linhaCupom).join('\n')}\n\n👉 Ative antes de comprar: https://www.mercadolivre.com.br/cupons\n_Válidos enquanto durarem_`;
+}
+function desenharCupons() {
+  const box = $('#cupons'), c = cuponsValidos();
+  if (!c) { box.hidden = true; return; }
+  box.hidden = false;
+  $('#qtdCupons').textContent = `${c.marcados.length} de ${c.lista.length} selecionados`;
+  const ul = $('#listaCupons'); ul.innerHTML = '';
+  c.lista.forEach(x => {
+    const li = document.createElement('label'); li.className = 'cupom';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c.marcados.includes(x.titulo);
+    cb.addEventListener('change', () => {
+      c.marcados = cb.checked ? [...c.marcados, x.titulo] : c.marcados.filter(t => t !== x.titulo);
+      LS.set('cupons', c); desenharCupons();
+    });
+    const sp = document.createElement('span');
+    sp.innerHTML = `<b></b> <small></small>`;
+    sp.querySelector('b').textContent = x.titulo;
+    sp.querySelector('small').textContent = [x.onde, x.minimo, x.prazo].filter(Boolean).join(' · ');
+    li.append(cb, sp); ul.appendChild(li);
+  });
+  $('#msgCupons').textContent = c.marcados.length ? mensagemCupons(c) : 'Marque pelo menos um cupom.';
+}
+$('#copiarCupons').addEventListener('click', async () => {
+  const c = cuponsValidos(); if (!c || !c.marcados.length) return;
+  await copiar(mensagemCupons(c)); toast('Mensagem de cupons copiada');
+});
+$('#enviarCupons').addEventListener('click', async () => {
+  const c = cuponsValidos(); if (!c || !c.marcados.length) return;
+  const texto = mensagemCupons(c); await copiar(texto);
+  try { if (navigator.share) { await navigator.share({ text: texto }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
+});
 
 function desenhar() {
   const semLink = ofertas.filter(o => !st(o.id).postada && !linkValido(st(o.id).link));
@@ -268,7 +352,7 @@ function cartao(o) {
       <div>
         <p class="titulo"></p>
         <div class="precos"><span class="de">R$ ${brl(o.preco_original)}</span><span class="por">R$ ${brl(o.preco)}</span><span class="off">${o.desconto}% OFF</span></div>
-        <div class="tags">${o.comissao ? `<b class="com">💸 ${+o.comissao}% comissão</b> · ` : ''}${o.pix ? 'no Pix · ' : ''}${o.frete_gratis ? '🚚 Frete grátis · ' : ''}<a href="${o.url}" target="_blank" rel="noopener">ver no ML ↗</a></div>
+        <div class="tags">${o.comissao ? `<b class="com">💸 ${+o.comissao}% comissão</b> · ` : ''}${o.cupom ? `<span class="cupom-tag">🎟️ ${esc(o.cupom)}</span> · ` : ''}${o.pix ? 'no Pix · ' : ''}${o.frete_gratis ? '🚚 Frete grátis · ' : ''}<a href="${o.url}" target="_blank" rel="noopener">ver no ML ↗</a></div>
       </div>
     </div>
     <div class="corpo">

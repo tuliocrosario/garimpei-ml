@@ -28,6 +28,7 @@
 
   <div class="caixa">
     <p style="margin-top:0"><b>1. Arraste este botão para a barra de favoritos:</b></p>
+    <p class="sub" style="margin:-4px 0 12px">Já tinha instalado antes de 02/12? Apague o favorito antigo e arraste este de novo. Esta versão se atualiza sozinha.</p>
     <a class="botao" id="botao" href="#" onclick="alert('Não clique aqui: arraste o botão para a barra de favoritos.'); return false;">⛏️ Capturar ofertas</a>
     <span class="seta">← arraste até a barra de favoritos</span>
     <p class="sub" style="margin:14px 0 0">A barra não aparece? Aperte <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd>.</p>
@@ -39,16 +40,20 @@
       <li>Abra a <a href="https://www.mercadolivre.com.br/afiliados/hub" target="_blank" rel="noopener">Central de Afiliados</a>. Também funciona na página de Ofertas e nas buscas do ML.</li>
       <li>Role a página até carregar os produtos que você quer.</li>
       <li>Clique no favorito <b>⛏️ Capturar ofertas</b>.</li>
-      <li>O painel abre com as ofertas com desconto, das que pagam mais comissão para as que pagam menos.</li>
+      <li>O painel abre com as ofertas com desconto, das que pagam mais comissão para as que pagam menos. Se o produto tiver cupom, ele entra na mensagem.</li>
     </ol>
+    <p style="margin-bottom:0"><b>Cupons do dia:</b> abra a <a href="https://www.mercadolivre.com.br/cupons" target="_blank" rel="noopener">página de Cupons do ML</a> e clique no mesmo favorito. O painel monta uma mensagem com os cupons, e você escolhe quais entram.</p>
   </div>
 
   <p><a href="./">← Voltar ao painel</a></p>
 </main>
 <script>
-  fetch('capturar.js?t=' + Date.now()).then(r => r.text()).then(code => {
-    document.getElementById('botao').href = 'javascript:' + encodeURIComponent(code);
-  });
+  // O favorito é só um "carregador": busca sempre a versão mais nova do capturar.js,
+  // então melhorias futuras chegam sem precisar reinstalar.
+  const base = new URL('capturar.js', location.href).href;
+  const loader = "(function(){var s=document.createElement('script');s.src='" + base +
+    "?t='+Date.now();s.onerror=function(){alert('GarimpeiML: não consegui carregar o capturador. Confira a internet e tente de novo.')};document.body.appendChild(s)})()";
+  document.getElementById('botao').href = 'javascript:' + encodeURIComponent(loader);
 </script>
 </body>
 </html>
