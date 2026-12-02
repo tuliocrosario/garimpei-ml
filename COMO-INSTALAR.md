@@ -6,6 +6,18 @@ Custo: **R$ 0**. Instalação: cerca de 30 minutos, uma vez só.
 
 ---
 
+## Já funciona hoje, sem a API do ML: botão "Capturar ofertas"
+
+Enquanto o ML não libera a criação do aplicativo, as ofertas vêm da sua **Central de Afiliados**:
+
+1. No PC, abra `https://tuliocrosario.github.io/garimpei-ml/instalar.html` e arraste o botão **⛏️ Capturar ofertas** para a barra de favoritos do Chrome (uma vez só).
+2. Abra a Central de Afiliados, role a página e clique no favorito.
+3. O painel abre com as ofertas com desconto, da maior para a menor comissão. Daí em diante é o uso normal descrito mais abaixo.
+
+No PC, use **Copiar foto** (cole no WhatsApp com Ctrl+V) e depois **Copiar texto** (cole na legenda).
+
+---
+
 ## Passo 1: Criar o repositório no GitHub
 
 1. Crie uma conta em **github.com** (se ainda não tiver).
