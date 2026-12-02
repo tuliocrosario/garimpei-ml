@@ -1,0 +1,4 @@
+.novo_refresh_token
+.env
+__pycache__/
+.claude/
