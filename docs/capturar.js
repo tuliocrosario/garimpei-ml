@@ -27,7 +27,8 @@
     if (!(dados.ofertas || dados.cupons || []).length) { if (abaPronta) abaPronta.close(); alert(vazio); return; }
     dados.capturado_em = new Date().toISOString();
     var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(dados))));
-    var destino = PAINEL + '#importar=' + encodeURIComponent(b64);
+    // ?v= evita que o navegador abra uma versão antiga do painel guardada em cache
+    var destino = PAINEL + '?v=' + Date.now() + '#importar=' + encodeURIComponent(b64);
     if (abaPronta && !abaPronta.closed) { abaPronta.location.href = destino; return; }
     var aba = window.open(destino, 'garimpeiml');
     if (!aba) location.href = destino; // bloqueador de pop-up: abre na mesma aba
