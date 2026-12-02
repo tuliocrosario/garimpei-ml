@@ -69,7 +69,9 @@
   pre.msg { white-space: pre-wrap; word-break: break-word; font: 13px/1.45 system-ui, sans-serif; margin: 0 0 10px;
             background: var(--bg); border-radius: 10px; padding: 9px 10px; display: none; }
   .oferta.aberta pre.msg { display: block; }
-  .acoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .acoes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  @media (min-width: 520px) { .acoes { grid-template-columns: repeat(4, 1fr); } }
+  .com { color: var(--ok); font-weight: 700; }
   .acoes button { justify-content: center; padding: 8px 6px; font-size: 13.5px; }
   .acoes .zap { grid-column: 1 / -1; font-size: 15px; padding: 11px; }
   .acoes .zap:disabled { opacity: .45; cursor: not-allowed; }
@@ -94,6 +96,11 @@
 <main>
   <section class="passos">
     <h2>Como postar</h2>
+    <div class="passo"><span class="n">0</span><div class="c">
+      <b>Traga ofertas da sua Central</b>
+      <p>No PC, abra a Central de Afiliados, role a página e clique no favorito <i>Capturar ofertas</i>.
+        <a href="instalar.html">Instalar o botão</a></p>
+    </div></div>
     <div class="passo"><span class="n">1</span><div class="c">
       <b>Copie as URLs das ofertas</b>
       <p>Copia as ofertas ainda sem link (as postadas ficam de fora).</p>
@@ -125,13 +132,15 @@
 
   <details class="modelo">
     <summary>Modelo da mensagem</summary>
-    <p class="ajuda">Use {titulo} {de} {por} {desconto} {frete} {link}. No WhatsApp: *negrito*, ~riscado~, _itálico_.</p>
+    <p class="ajuda">Use {titulo} {de} {por} {pix} {desconto} {frete} {link}. No WhatsApp: *negrito*, ~riscado~, _itálico_.</p>
     <textarea id="modelo" rows="9"></textarea>
     <div class="linha" style="margin-top:8px">
       <button id="salvarModelo">Salvar modelo</button>
       <button id="resetModelo">Voltar ao padrão</button>
     </div>
   </details>
+  <p class="ajuda" style="margin-top:14px">Ofertas capturadas ficam aqui por 3 dias.
+    <button id="limparCapt" style="padding:4px 9px;font-size:12px">Limpar capturadas</button></p>
 </main>
 <div id="toast"></div>
 
@@ -139,7 +148,7 @@
 const MODELO_PADRAO = `🔥 *{titulo}*
 
 De ~R$ {de}~
-💰 *Por R$ {por}*  ({desconto}% OFF)
+💰 *Por R$ {por}*{pix}  ({desconto}% OFF)
 {frete}
 🛒 {link}
 
@@ -176,26 +185,60 @@ function mensagem(o) {
     .replaceAll('{de}', brl(o.preco_original))
     .replaceAll('{por}', brl(o.preco))
     .replaceAll('{desconto}', o.desconto)
+    .replaceAll('{pix}', o.pix ? ' no Pix' : '')
     .replaceAll('{frete}', o.frete_gratis ? '🚚 Frete grátis' : '')
     .replaceAll('{link}', s.link || '[link de afiliado]')
     .replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// Ofertas trazidas pelo botão "Capturar ofertas" (ficam guardadas neste navegador).
+const DIAS_CAPTURA = 3;
+function importarDaUrl() {
+  const m = location.hash.match(/^#importar=(.+)$/);
+  if (!m) return 0;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const json = decodeURIComponent(escape(atob(decodeURIComponent(m[1]))));
+    const d = JSON.parse(json);
+    const agora = new Date().toISOString();
+    const novas = (d.ofertas || []).map(o => ({ ...o, capturado_em: agora }));
+    const antigas = LS.get('capturadas', []);
+    const ids = new Set(novas.map(o => o.id));
+    LS.set('capturadas', [...novas, ...antigas.filter(o => !ids.has(o.id))].slice(0, 80));
+    return novas.length;
+  } catch (e) {
+    toast('Não consegui ler a captura. Tente de novo.');
+    return 0;
+  }
+}
+function capturadasValidas() {
+  const limite = Date.now() - DIAS_CAPTURA * 864e5;
+  const lista = LS.get('capturadas', []).filter(o => new Date(o.capturado_em) > limite);
+  LS.set('capturadas', lista);
+  // maior comissão primeiro, depois maior desconto
+  return lista.sort((a, b) => (b.comissao || 0) - (a.comissao || 0) || b.desconto - a.desconto);
+}
+
 async function carregar() {
+  const importadas = importarDaUrl();
+  let doRobo = [], quando = null;
   try {
     const r = await fetch('ofertas.json?t=' + Date.now());
     const d = await r.json();
-    ofertas = d.ofertas || [];
-    const t = new Date(d.atualizado_em);
-    $('#info').textContent = `${ofertas.length} ofertas · ${t.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`;
-    // esquece o que não está mais no painel
-    const ids = new Set(ofertas.map(o => o.id));
-    for (const k of Object.keys(estado)) if (!ids.has(k)) delete estado[k];
-    salvar();
-  } catch (e) {
-    $('#info').textContent = 'erro ao carregar';
-  }
+    doRobo = d.ofertas || [];
+    quando = d.atualizado_em && doRobo.length ? new Date(d.atualizado_em) : null;
+  } catch (e) { /* sem robô ainda: só as capturadas */ }
+  const capt = capturadasValidas();
+  const idsCapt = new Set(capt.map(o => o.id));
+  ofertas = [...capt, ...doRobo.filter(o => !idsCapt.has(o.id))];
+  const fmt = t => t.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  $('#info').textContent = `${ofertas.length} ofertas` + (quando ? ` · robô ${fmt(quando)}` : '');
+  // esquece o que não está mais no painel
+  const ids = new Set(ofertas.map(o => o.id));
+  for (const k of Object.keys(estado)) if (!ids.has(k)) delete estado[k];
+  salvar();
   desenhar();
+  if (importadas) { filtro = 'todas'; marcarFiltro(); toast(`${importadas} ofertas capturadas da Central ✓`); }
 }
 
 function desenhar() {
@@ -207,7 +250,7 @@ function desenhar() {
     return filtro === 'todas' || (filtro === 'prontas' && pronto && !s.postada) ||
       (filtro === 'semlink' && !pronto && !s.postada) || (filtro === 'postadas' && s.postada);
   });
-  if (!vis.length) { lista.innerHTML = `<div class="vazio">${ofertas.length ? 'Nada neste filtro.' : 'Ainda não há ofertas. O robô atualiza algumas vezes por dia.'}</div>`; return; }
+  if (!vis.length) { lista.innerHTML = `<div class="vazio">${ofertas.length ? 'Nada neste filtro.' : 'Nenhuma oferta ainda. Capture na sua Central de Afiliados (passo 0).'}</div>`; return; }
   lista.innerHTML = '';
   for (const o of vis) lista.appendChild(cartao(o));
 }
@@ -225,7 +268,7 @@ function cartao(o) {
       <div>
         <p class="titulo"></p>
         <div class="precos"><span class="de">R$ ${brl(o.preco_original)}</span><span class="por">R$ ${brl(o.preco)}</span><span class="off">${o.desconto}% OFF</span></div>
-        <div class="tags">${o.frete_gratis ? '🚚 Frete grátis · ' : ''}<a href="${o.url}" target="_blank" rel="noopener">ver no ML ↗</a></div>
+        <div class="tags">${o.comissao ? `<b class="com">💸 ${+o.comissao}% comissão</b> · ` : ''}${o.pix ? 'no Pix · ' : ''}${o.frete_gratis ? '🚚 Frete grátis · ' : ''}<a href="${o.url}" target="_blank" rel="noopener">ver no ML ↗</a></div>
       </div>
     </div>
     <div class="corpo">
@@ -237,7 +280,8 @@ function cartao(o) {
       <div class="acoes">
         <button class="zap" data-a="enviar" ${pronto ? '' : 'disabled title="Falta o link"'}>Enviar no WhatsApp</button>
         <button data-a="ver">Ver texto</button>
-        <button data-a="copiar">Copiar</button>
+        <button data-a="copiar">Copiar texto</button>
+        <button data-a="foto">Copiar foto</button>
         <button data-a="postada">${s.postada ? 'Desfazer' : 'Postada ✓'}</button>
       </div>
     </div>`;
@@ -254,6 +298,7 @@ function cartao(o) {
     const a = ev.target.closest('button')?.dataset.a; if (!a) return;
     if (a === 'ver') el.classList.toggle('aberta');
     if (a === 'copiar') { await copiar(mensagem(o)); toast('Texto copiado'); }
+    if (a === 'foto') copiarFoto(o);
     if (a === 'postada') { s.postada = !s.postada; salvar(); desenhar(); }
     if (a === 'enviar') enviar(o);
   });
@@ -279,6 +324,24 @@ async function enviar(o) {
   }
   window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
   posEnvio(o);
+}
+// No PC: copia a foto como imagem para colar (Ctrl+V) no WhatsApp Web/Desktop.
+async function copiarFoto(o) {
+  const src = o.imagem || o.imagem_ml;
+  if (!src || !window.ClipboardItem) { toast('Este navegador não copia imagens'); return; }
+  try {
+    const png = new Promise(async (ok, erro) => {
+      const img = new Image(); img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
+        c.toBlob(b => b ? ok(b) : erro(new Error('falhou')), 'image/png');
+      };
+      img.onerror = erro; img.src = src;
+    });
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    toast('Foto copiada: cole no WhatsApp com Ctrl+V');
+  } catch (e) { toast('Não consegui copiar a foto'); }
 }
 function posEnvio(o) {
   toast('Texto copiado também: se a legenda sumir, é só colar');
@@ -320,6 +383,11 @@ $('#filtros').addEventListener('click', e => {
 $('#modelo').value = LS.get('modelo', MODELO_PADRAO);
 $('#salvarModelo').addEventListener('click', () => { LS.set('modelo', $('#modelo').value); desenhar(); toast('Modelo salvo'); });
 $('#resetModelo').addEventListener('click', () => { LS.set('modelo', MODELO_PADRAO); $('#modelo').value = MODELO_PADRAO; desenhar(); });
+
+$('#limparCapt').addEventListener('click', () => {
+  if (confirm('Tirar do painel todas as ofertas capturadas da Central?')) { LS.set('capturadas', []); carregar(); }
+});
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#importar=')) carregar(); });
 
 carregar();
 </script>
