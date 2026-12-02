@@ -23,20 +23,21 @@
     var m = s.match(/D_[A-Z_0-9]*?_?(\d+-ML[A-Z]\d+_\d+)/);
     return m ? 'https://http2.mlstatic.com/D_NQ_NP_' + m[1] + '-O.jpg' : s;
   }
-  function enviar(dados, vazio) {
-    if (!(dados.ofertas || dados.cupons || []).length) { alert(vazio); return; }
+  function enviar(dados, vazio, abaPronta) {
+    if (!(dados.ofertas || dados.cupons || []).length) { if (abaPronta) abaPronta.close(); alert(vazio); return; }
     dados.capturado_em = new Date().toISOString();
     var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(dados))));
     var destino = PAINEL + '#importar=' + encodeURIComponent(b64);
+    if (abaPronta && !abaPronta.closed) { abaPronta.location.href = destino; return; }
     var aba = window.open(destino, 'garimpeiml');
     if (!aba) location.href = destino; // bloqueador de pop-up: abre na mesma aba
   }
 
   // ---------- Página de cupons
-  var cartoes = document.querySelectorAll('.coupon-card');
-  if (cartoes.length) {
-    var vistosC = {}, cupons = [];
-    cartoes.forEach(function (c) {
+  // Lê a página aberta e as seguintes do mesmo filtro (categoria, "acabam hoje"...).
+  var MAX_PAGINAS = 12;
+  function cuponsDa(raiz, vistosC, cupons, categoria) {
+    raiz.querySelectorAll('.coupon-card').forEach(function (c) {
       var botao = txt(c.querySelector('button, a.andes-button'));
       if (!/aplicar/i.test(botao)) return; // "Conferir" = cupom pessoal já ativado (ex.: seguidor de loja)
       var tEl = c.querySelector('.title');
@@ -52,9 +53,37 @@
       });
       var resto = txt(c).replace(botao, '');
       var prazo = (resto.match(/Vence [^A-Z]*|Est[aá] esgotando!?|Acaba[^A-Z]*/) || [''])[0].trim();
-      cupons.push({ titulo: titulo, onde: onde, minimo: minimo, limite: limite, prazo: prazo });
+      cupons.push({ titulo: titulo, onde: onde, minimo: minimo, limite: limite, prazo: prazo, categoria: categoria });
     });
-    enviar({ cupons: cupons }, 'GarimpeiML: não achei cupons para ativar nesta página.');
+  }
+  if (document.querySelector('.coupon-card')) {
+    var vistosC = {}, cupons = [];
+    var categoria = txt(document.querySelector('h1')) || 'Cupons';
+    cuponsDa(document, vistosC, cupons, categoria);
+    // abre a aba do painel já no clique (depois o navegador bloquearia como pop-up)
+    var abaPainel = window.open('about:blank', 'garimpeiml');
+    var aviso = document.createElement('div');
+    aviso.style.cssText = 'position:fixed;top:12px;right:12px;z-index:99999;background:#2d3277;color:#fff;padding:12px 16px;border-radius:10px;font:600 15px system-ui';
+    document.body.appendChild(aviso);
+    var base = new URL(location.href);
+    var pag0 = +(base.searchParams.get('page') || 0);
+    (async function () {
+      for (var i = 1; i < MAX_PAGINAS; i++) {
+        aviso.textContent = 'GarimpeiML: lendo cupons, página ' + (i + 1) + '… (' + cupons.length + ' até agora)';
+        base.searchParams.set('page', pag0 + i);
+        try {
+          var r = await fetch(base.href, { credentials: 'include' });
+          if (!r.ok) break;
+          var doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+          if (!doc.querySelector('.coupon-card')) break;
+          var antes = Object.keys(vistosC).length;
+          cuponsDa(doc, vistosC, cupons, categoria);
+          if (Object.keys(vistosC).length === antes && !doc.querySelectorAll('.coupon-card').length) break;
+        } catch (e) { break; }
+      }
+      aviso.remove();
+      enviar({ cupons: cupons, categoria: categoria }, 'GarimpeiML: não achei cupons para ativar nesta página.', abaPainel);
+    })();
     return;
   }
 
