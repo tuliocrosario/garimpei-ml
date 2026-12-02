@@ -253,8 +253,12 @@ function importarDaUrl() {
     const novas = (d.ofertas || []).map(o => ({ ...o, capturado_em: agora }));
     const antigas = LS.get('capturadas', []);
     const ids = new Set(novas.map(o => o.id));
-    LS.set('capturadas', [...novas, ...antigas.filter(o => !ids.has(o.id))].slice(0, 80));
-    return { ofertas: novas.length };
+    LS.set('capturadas', [...novas, ...antigas.filter(o => !ids.has(o.id))].slice(0, 250));
+    // links de afiliado já gerados pelo botão: entram direto, sem passar pelo Gerador
+    let comLink = 0;
+    for (const o of novas) if (o.link && linkValido(o.link)) { estado[o.id] = { ...(estado[o.id] || {}), link: o.link }; comLink++; }
+    salvar();
+    return { ofertas: novas.length, links: comLink, info: d.info || '' };
   } catch (e) {
     toast('Não consegui ler a captura. Tente de novo.');
     return 0;
@@ -288,7 +292,7 @@ async function carregar() {
   salvar();
   desenhar();
   desenharCupons();
-  if (importadas && importadas.ofertas) { filtro = 'todas'; marcarFiltro(); toast(`${importadas.ofertas} ofertas capturadas ✓`); }
+  if (importadas && importadas.ofertas) { filtro = importadas.links ? 'prontas' : 'todas'; marcarFiltro(); toast(`${importadas.ofertas} ofertas capturadas ✓` + (importadas.links ? ` · ${importadas.links} com link pronto` : (importadas.info ? ` · ${importadas.info}` : ''))); }
   if (importadas && importadas.cupons) { $('#cupons').scrollIntoView({ behavior: 'smooth' }); toast(`${importadas.cupons} cupons capturados ✓`); }
 }
 
