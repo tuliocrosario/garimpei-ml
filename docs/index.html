@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1f1f24">
+<title>GarimpeiML · Painel de ofertas</title>
+<style>
+  :root {
+    --bg: #f4f2ec; --card: #fff; --ink: #1f1f24; --muted: #6b6a66; --line: #e3e0d8;
+    --accent: #ffe600; --accent-ink: #2d3277; --ok: #1a7f4b; --warn: #b4540a; --zap: #128c4a;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141417; --card: #1f1f24; --ink: #f1efe9; --muted: #a3a19b; --line: #33333a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); padding-bottom: 80px; }
+  header { position: sticky; top: 0; z-index: 5; background: #1f1f24; color: #fff;
+           padding: 12px 16px calc(12px) 16px; display: flex; align-items: center; gap: 10px; }
+  header .logo { background: var(--accent); color: var(--accent-ink); font-weight: 800;
+                 border-radius: 8px; padding: 2px 8px; letter-spacing: -.02em; }
+  header .info { font-size: 12.5px; opacity: .8; margin-left: auto; text-align: right; }
+  main { max-width: 640px; margin: 0 auto; padding: 14px 12px; }
+  .passos { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+            padding: 14px; margin-bottom: 14px; }
+  .passos h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+               margin: 0 0 10px; }
+  .passo { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; }
+  .passo .n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent);
+              color: var(--accent-ink); font-weight: 800; display: grid; place-items: center; font-size: 13px; }
+  .passo .c { flex: 1; min-width: 0; }
+  .passo p { margin: 2px 0 8px; color: var(--muted); font-size: 13.5px; }
+  .linha { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, .btn { font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--card);
+                 color: var(--ink); border-radius: 10px; padding: 9px 12px; cursor: pointer;
+                 text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  button:active, .btn:active { transform: translateY(1px); }
+  .primario { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .zap { background: var(--zap); color: #fff; border-color: transparent; }
+  textarea { width: 100%; font: 13px/1.4 ui-monospace, Consolas, monospace; border: 1px solid var(--line);
+             border-radius: 10px; padding: 8px; background: var(--bg); color: var(--ink); resize: vertical; }
+  .filtros { display: flex; gap: 6px; margin: 0 0 10px; flex-wrap: wrap; }
+  .filtros button { padding: 6px 11px; font-size: 13px; border-radius: 99px; }
+  .filtros button.ativo { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .oferta { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+            margin-bottom: 12px; overflow: hidden; }
+  .oferta.postada { opacity: .55; }
+  .topo { display: flex; gap: 12px; padding: 12px; }
+  .topo img { width: 96px; height: 96px; object-fit: contain; background: #fff; border-radius: 10px; flex: none; }
+  .topo .sem-img { width: 96px; height: 96px; border-radius: 10px; background: var(--bg); flex: none; }
+  .titulo { font-weight: 600; margin: 0 0 4px; font-size: 14.5px;
+            display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .precos { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .de { color: var(--muted); text-decoration: line-through; font-size: 13px; }
+  .por { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .off { background: #e7f6ee; color: var(--ok); font-weight: 700; font-size: 12.5px; padding: 1px 7px; border-radius: 6px; }
+  @media (prefers-color-scheme: dark) { .off { background: #183a28; color: #6fdc9c; } }
+  .tags { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  .corpo { border-top: 1px solid var(--line); padding: 10px 12px 12px; }
+  .campo-link { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .campo-link input { flex: 1; min-width: 0; font: 13px ui-monospace, Consolas, monospace; padding: 8px;
+                      border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  .campo-link input.ok { border-color: var(--ok); }
+  .estado { font-size: 12px; font-weight: 700; }
+  .estado.falta { color: var(--warn); } .estado.pronto { color: var(--ok); }
+  pre.msg { white-space: pre-wrap; word-break: break-word; font: 13px/1.45 system-ui, sans-serif; margin: 0 0 10px;
+            background: var(--bg); border-radius: 10px; padding: 9px 10px; display: none; }
+  .oferta.aberta pre.msg { display: block; }
+  .acoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .acoes button { justify-content: center; padding: 8px 6px; font-size: 13.5px; }
+  .acoes .zap { grid-column: 1 / -1; font-size: 15px; padding: 11px; }
+  .acoes .zap:disabled { opacity: .45; cursor: not-allowed; }
+  header > span:nth-child(2) { white-space: nowrap; }
+  .vazio { text-align: center; color: var(--muted); padding: 40px 10px; }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(120px);
+           background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 99px; font-weight: 600;
+           font-size: 14px; transition: transform .25s; z-index: 10; max-width: 92vw; text-align: center; }
+  #toast.on { transform: translateX(-50%) translateY(0); }
+  details.modelo { margin-top: 14px; }
+  details.modelo summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .ajuda { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">GarimpeiML</span>
+  <span>Painel de ofertas</span>
+  <span class="info" id="info">carregando…</span>
+</header>
+
+<main>
+  <section class="passos">
+    <h2>Como postar</h2>
+    <div class="passo"><span class="n">1</span><div class="c">
+      <b>Copie as URLs das ofertas</b>
+      <p>Copia as ofertas ainda sem link (as postadas ficam de fora).</p>
+      <div class="linha">
+        <button class="primario" id="copiarUrls">Copiar URLs (<span id="qtdSemLink">0</span>)</button>
+        <a class="btn" href="https://www.mercadolivre.com.br/afiliados/linkbuilder" target="_blank" rel="noopener">Abrir Gerador de links ↗</a>
+      </div>
+    </div></div>
+    <div class="passo"><span class="n">2</span><div class="c">
+      <b>Gere os links e cole aqui</b>
+      <p>No Gerador, cole as URLs, toque em <i>Gerar</i> e depois em <i>Copiar todos</i> (links curtos).</p>
+      <textarea id="colarLinks" rows="3" placeholder="https://meli.la/…&#10;https://meli.la/…"></textarea>
+      <div class="linha" style="margin-top:8px"><button class="primario" id="aplicarLinks">Aplicar links</button></div>
+    </div></div>
+    <div class="passo"><span class="n">3</span><div class="c">
+      <b>Envie cada oferta no grupo</b>
+      <p>Toque em <i>Enviar</i>, escolha o WhatsApp e o grupo. Foto e texto vão prontos.</p>
+    </div></div>
+  </section>
+
+  <div class="filtros" id="filtros">
+    <button data-f="todas" class="ativo">Todas</button>
+    <button data-f="prontas">Prontas</button>
+    <button data-f="semlink">Sem link</button>
+    <button data-f="postadas">Postadas</button>
+  </div>
+
+  <div id="lista"></div>
+
+  <details class="modelo">
+    <summary>Modelo da mensagem</summary>
+    <p class="ajuda">Use {titulo} {de} {por} {desconto} {frete} {link}. No WhatsApp: *negrito*, ~riscado~, _itálico_.</p>
+    <textarea id="modelo" rows="9"></textarea>
+    <div class="linha" style="margin-top:8px">
+      <button id="salvarModelo">Salvar modelo</button>
+      <button id="resetModelo">Voltar ao padrão</button>
+    </div>
+  </details>
+</main>
+<div id="toast"></div>
+
+<script>
+const MODELO_PADRAO = `🔥 *{titulo}*
+
+De ~R$ {de}~
+💰 *Por R$ {por}*  ({desconto}% OFF)
+{frete}
+🛒 {link}
+
+_Preço sujeito a alteração_`;
+
+const LS = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('gml:' + k)) ?? d; } catch { return d; } },
+  set(k, v) { localStorage.setItem('gml:' + k, JSON.stringify(v)); }
+};
+let ofertas = [];
+let estado = LS.get('estado', {});      // id -> {link, postada}
+let filtro = 'todas';
+const $ = s => document.querySelector(s);
+const brl = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const st = id => (estado[id] ||= {});
+const salvar = () => LS.set('estado', estado);
+const linkValido = l => /^https:\/\/(meli\.la|mercadolivre\.com|(www\.)?mercadolivre\.com\.br)\//i.test(l || '');
+
+function toast(t) {
+  const el = $('#toast'); el.textContent = t; el.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600);
+}
+async function copiar(texto) {
+  try { await navigator.clipboard.writeText(texto); return true; }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = texto; document.body.appendChild(ta);
+    ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok;
+  }
+}
+function mensagem(o) {
+  const s = st(o.id);
+  return (LS.get('modelo', MODELO_PADRAO))
+    .replaceAll('{titulo}', o.titulo)
+    .replaceAll('{de}', brl(o.preco_original))
+    .replaceAll('{por}', brl(o.preco))
+    .replaceAll('{desconto}', o.desconto)
+    .replaceAll('{frete}', o.frete_gratis ? '🚚 Frete grátis' : '')
+    .replaceAll('{link}', s.link || '[link de afiliado]')
+    .replace(/\n{3,}/g, '\n\n').trim();
+}
+
+async function carregar() {
+  try {
+    const r = await fetch('ofertas.json?t=' + Date.now());
+    const d = await r.json();
+    ofertas = d.ofertas || [];
+    const t = new Date(d.atualizado_em);
+    $('#info').textContent = `${ofertas.length} ofertas · ${t.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`;
+    // esquece o que não está mais no painel
+    const ids = new Set(ofertas.map(o => o.id));
+    for (const k of Object.keys(estado)) if (!ids.has(k)) delete estado[k];
+    salvar();
+  } catch (e) {
+    $('#info').textContent = 'erro ao carregar';
+  }
+  desenhar();
+}
+
+function desenhar() {
+  const semLink = ofertas.filter(o => !st(o.id).postada && !linkValido(st(o.id).link));
+  $('#qtdSemLink').textContent = semLink.length;
+  const lista = $('#lista');
+  const vis = ofertas.filter(o => {
+    const s = st(o.id), pronto = linkValido(s.link);
+    return filtro === 'todas' || (filtro === 'prontas' && pronto && !s.postada) ||
+      (filtro === 'semlink' && !pronto && !s.postada) || (filtro === 'postadas' && s.postada);
+  });
+  if (!vis.length) { lista.innerHTML = `<div class="vazio">${ofertas.length ? 'Nada neste filtro.' : 'Ainda não há ofertas. O robô atualiza algumas vezes por dia.'}</div>`; return; }
+  lista.innerHTML = '';
+  for (const o of vis) lista.appendChild(cartao(o));
+}
+
+function cartao(o) {
+  const s = st(o.id), pronto = linkValido(s.link);
+  const el = document.createElement('article');
+  el.className = 'oferta' + (s.postada ? ' postada' : '');
+  const esc = t => String(t || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const img = esc(o.imagem || o.imagem_ml);
+  o = { ...o, url: esc(o.url) };
+  el.innerHTML = `
+    <div class="topo">
+      ${img ? `<img loading="lazy" alt="" src="${img}">` : '<div class="sem-img"></div>'}
+      <div>
+        <p class="titulo"></p>
+        <div class="precos"><span class="de">R$ ${brl(o.preco_original)}</span><span class="por">R$ ${brl(o.preco)}</span><span class="off">${o.desconto}% OFF</span></div>
+        <div class="tags">${o.frete_gratis ? '🚚 Frete grátis · ' : ''}<a href="${o.url}" target="_blank" rel="noopener">ver no ML ↗</a></div>
+      </div>
+    </div>
+    <div class="corpo">
+      <div class="campo-link">
+        <input placeholder="cole o link meli.la" value="">
+        <span class="estado ${pronto ? 'pronto' : 'falta'}">${s.postada ? '✓ postada' : pronto ? 'pronta' : 'sem link'}</span>
+      </div>
+      <pre class="msg"></pre>
+      <div class="acoes">
+        <button class="zap" data-a="enviar" ${pronto ? '' : 'disabled title="Falta o link"'}>Enviar no WhatsApp</button>
+        <button data-a="ver">Ver texto</button>
+        <button data-a="copiar">Copiar</button>
+        <button data-a="postada">${s.postada ? 'Desfazer' : 'Postada ✓'}</button>
+      </div>
+    </div>`;
+  el.querySelector('.titulo').textContent = o.titulo;
+  el.querySelector('pre.msg').textContent = mensagem(o);
+  const inp = el.querySelector('input');
+  inp.value = s.link || ''; inp.classList.toggle('ok', pronto);
+  inp.addEventListener('change', () => {
+    const v = inp.value.trim();
+    if (v && !linkValido(v)) { toast('Esse não parece um link do ML (meli.la)'); return; }
+    s.link = v; salvar(); desenhar();
+  });
+  el.querySelector('.acoes').addEventListener('click', async ev => {
+    const a = ev.target.closest('button')?.dataset.a; if (!a) return;
+    if (a === 'ver') el.classList.toggle('aberta');
+    if (a === 'copiar') { await copiar(mensagem(o)); toast('Texto copiado'); }
+    if (a === 'postada') { s.postada = !s.postada; salvar(); desenhar(); }
+    if (a === 'enviar') enviar(o);
+  });
+  return el;
+}
+
+async function enviar(o) {
+  const texto = mensagem(o);
+  await copiar(texto);  // garante a legenda caso o app ignore o texto
+  const img = o.imagem || o.imagem_ml;
+  try {
+    if (img && navigator.canShare) {
+      const blob = await (await fetch(img)).blob();
+      const arq = new File([blob], `${o.id}.jpg`, { type: blob.type || 'image/jpeg' });
+      if (navigator.canShare({ files: [arq] })) {
+        await navigator.share({ files: [arq], text: texto });
+        posEnvio(o); return;
+      }
+    }
+    if (navigator.share) { await navigator.share({ text: texto }); posEnvio(o); return; }
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+  }
+  window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
+  posEnvio(o);
+}
+function posEnvio(o) {
+  toast('Texto copiado também: se a legenda sumir, é só colar');
+  st(o.id).postada = true; salvar(); setTimeout(desenhar, 400);
+}
+
+$('#copiarUrls').addEventListener('click', async () => {
+  const alvo = ofertas.filter(o => !st(o.id).postada && !linkValido(st(o.id).link));
+  if (!alvo.length) { toast('Todas as ofertas já têm link'); return; }
+  LS.set('ordemCopiada', alvo.map(o => o.id));
+  await copiar(alvo.map(o => o.url).join('\n'));
+  toast(`${alvo.length} URLs copiadas, cole no Gerador de links`);
+});
+
+$('#aplicarLinks').addEventListener('click', () => {
+  const links = $('#colarLinks').value.split(/\s+/).map(x => x.trim()).filter(Boolean);
+  const ordem = LS.get('ordemCopiada', []);
+  if (!links.length) { toast('Cole os links gerados primeiro'); return; }
+  if (!ordem.length) { toast('Primeiro toque em "Copiar URLs"'); return; }
+  const invalidos = links.filter(l => !linkValido(l));
+  if (invalidos.length) { toast(`${invalidos.length} linha(s) não são links do ML`); return; }
+  if (links.length !== ordem.length) {
+    toast(`Você copiou ${ordem.length} URLs mas colou ${links.length} links. Confira e tente de novo.`); return;
+  }
+  ordem.forEach((id, i) => { st(id).link = links[i]; });
+  salvar(); LS.set('ordemCopiada', []);
+  $('#colarLinks').value = '';
+  filtro = 'prontas'; marcarFiltro(); desenhar();
+  toast(`${links.length} links aplicados ✓`);
+});
+
+function marcarFiltro() {
+  document.querySelectorAll('#filtros button').forEach(b => b.classList.toggle('ativo', b.dataset.f === filtro));
+}
+$('#filtros').addEventListener('click', e => {
+  const f = e.target.dataset.f; if (!f) return; filtro = f; marcarFiltro(); desenhar();
+});
+
+$('#modelo').value = LS.get('modelo', MODELO_PADRAO);
+$('#salvarModelo').addEventListener('click', () => { LS.set('modelo', $('#modelo').value); desenhar(); toast('Modelo salvo'); });
+$('#resetModelo').addEventListener('click', () => { LS.set('modelo', MODELO_PADRAO); $('#modelo').value = MODELO_PADRAO; desenhar(); });
+
+carregar();
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+{
+ "atualizado_em": "2026-12-02T11:29:42.216631-03:00",
+ "ofertas": [
+  {
+   "id": "MLBDEMO0",
+   "titulo": "Cordão de Luzes Natalinas 100 LED Branco Quente 9.5m",
+   "preco": 20.9,
+   "preco_original": 29.9,
+   "desconto": 30,
+   "frete_gratis": true,
+   "url": "https://www.mercadolivre.com.br/ofertas",
+   "imagem": "",
+   "imagem_ml": "",
+   "busca": "demo"
+  },
+  {
+   "id": "MLBDEMO1",
+   "titulo": "Kit 10 Cuecas Boxer Zorba Algodão Sem Costura",
+   "preco": 170.96,
+   "preco_original": 449.99,
+   "desconto": 62,
+   "frete_gratis": true,
+   "url": "https://www.mercadolivre.com.br/ofertas",
+   "imagem": "",
+   "imagem_ml": "",
+   "busca": "demo"
+  },
+  {
+   "id": "MLBDEMO2",
+   "titulo": "Jogo De Jantar 10 Peças Ryo Maresia",
+   "preco": 173.91,
+   "preco_original": 329.89,
+   "desconto": 47,
+   "frete_gratis": true,
+   "url": "https://www.mercadolivre.com.br/ofertas",
+   "imagem": "",
+   "imagem_ml": "",
+   "busca": "demo"
+  },
+  {
+   "id": "MLBDEMO3",
+   "titulo": "Árvore Natal Pinheiro Luxo 180cm 480 Galhos",
+   "preco": 129.9,
+   "preco_original": 299.9,
+   "desconto": 57,
+   "frete_gratis": false,
+   "url": "https://www.mercadolivre.com.br/ofertas",
+   "imagem": "",
+   "imagem_ml": "",
+   "busca": "demo"
+  },
+  {
+   "id": "MLBDEMO4",
+   "titulo": "Relógio Technos Feminino Preto Aço Inox 50m",
+   "preco": 303.05,
+   "preco_original": 529.0,
+   "desconto": 43,
+   "frete_gratis": true,
+   "url": "https://www.mercadolivre.com.br/ofertas",
+   "imagem": "",
+   "imagem_ml": "",
+   "busca": "demo"
+  }
+ ]
+}
