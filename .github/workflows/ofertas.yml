@@ -1,0 +1,62 @@
+name: Buscar ofertas
+
+on:
+  schedule:
+    # Horário em UTC. 10h, 14h e 20h UTC = 7h, 11h e 17h em Brasília.
+    - cron: "0 10,14,20 * * *"
+  workflow_dispatch: {}   # botão "Run workflow" para rodar na hora
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ofertas
+  cancel-in-progress: false
+
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Buscar ofertas no Mercado Livre
+        env:
+          ML_CLIENT_ID: ${{ secrets.ML_CLIENT_ID }}
+          ML_CLIENT_SECRET: ${{ secrets.ML_CLIENT_SECRET }}
+          ML_REFRESH_TOKEN: ${{ secrets.ML_REFRESH_TOKEN }}
+          ML_NOVO_REFRESH_ARQUIVO: ${{ runner.temp }}/novo_refresh
+        run: python robo/buscar_ofertas.py
+
+      - name: Guardar o novo refresh token do ML
+        # O ML troca o refresh token a cada uso; sem isso o robô para de entrar.
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          f="${{ runner.temp }}/novo_refresh"
+          if [ -s "$f" ]; then
+            if [ -z "$GH_TOKEN" ]; then
+              echo "::error::Falta o Secret GH_PAT; o refresh token novo não foi salvo."
+              exit 1
+            fi
+            gh secret set ML_REFRESH_TOKEN --repo "$GITHUB_REPOSITORY" < "$f"
+            rm -f "$f"
+            echo "Refresh token atualizado."
+          fi
+
+      - name: Publicar painel
+        run: |
+          git config user.name "robo-garimpei"
+          git config user.email "robo-garimpei@users.noreply.github.com"
+          git add docs
+          if [ -d dados ]; then git add dados; fi
+          if git diff --cached --quiet; then
+            echo "Nada novo."
+          else
+            git commit -m "Ofertas $(TZ=America/Sao_Paulo date '+%d/%m %H:%M')"
+            git push
+          fi
