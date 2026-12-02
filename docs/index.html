@@ -122,6 +122,11 @@
       <textarea id="colarLinks" rows="3" placeholder="https://meli.la/…&#10;https://meli.la/…"></textarea>
       <div class="linha" style="margin-top:8px"><button class="primario" id="aplicarLinks">Aplicar links</button></div>
     </div></div>
+    <div class="passo"><span class="n">🎟️</span><div class="c">
+      <b>Tem um código de cupom hoje? (opcional)</b>
+      <p>Ele entra como "Use o cupom: …" em todas as ofertas. Para usar só em algumas, deixe em branco e digite o código no campo de cada oferta.</p>
+      <div class="campo-link"><input id="codigoPadrao" placeholder="ex.: MODODIVA"><button id="limparCodigo">Limpar</button></div>
+    </div></div>
     <div class="passo"><span class="n">3</span><div class="c">
       <b>Envie cada oferta no grupo</b>
       <p>Toque em <i>Enviar</i>, escolha o WhatsApp e o grupo. Foto e texto vão prontos.</p>
@@ -162,15 +167,14 @@
 <div id="toast"></div>
 
 <script>
-const MODELO_PADRAO = `🔥 *{titulo}*
+const MODELO_PADRAO = `🛍️ {titulo}
 
-De ~R$ {de}~
-💰 *Por R$ {por}*{pix}  ({desconto}% OFF)
-{frete}
-{cupom}
-🛒 {link}
+de ~R$ {de}~
+🔥Por: *R$ {por}*{pix}
 
-_Preço sujeito a alteração_`;
+📦Compre aqui: {link}
+
+{cupom}`;
 
 const LS = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('gml:' + k)) ?? d; } catch { return d; } },
@@ -200,8 +204,20 @@ async function copiar(texto) {
 function textoCupom(c) {
   const t = c.replace(/\s*com cupom\s*/i, '').trim();
   return /OFF/i.test(t)
-    ? `🎟️ *+ ${t} com cupom* (ative na página do produto)`
-    : `🎟️ *Sai por ${t} com cupom* (ative na página do produto)`;
+    ? `🎟️ Cupom na página do produto: + ${t}`
+    : `🎟️ Cupom na página do produto: sai por ${t}`;
+}
+// Código digitado na oferta > código padrão do dia > cupom que aparece no card do produto.
+// Digitar "-" na oferta tira o código padrão dela.
+function codigoDaOferta(o) {
+  const proprio = (st(o.id).codigo || '').trim();
+  if (proprio === '-') return '';
+  return (proprio || LS.get('codigoPadrao', '')).trim().toUpperCase();
+}
+function linhaDoCupom(o) {
+  const cod = codigoDaOferta(o);
+  if (cod) return `🎟️ Use o cupom: ${cod}`;
+  return o.cupom ? textoCupom(o.cupom) : '';
 }
 function mensagem(o) {
   const s = st(o.id);
@@ -214,7 +230,7 @@ function mensagem(o) {
     .replaceAll('{desconto}', o.desconto)
     .replaceAll('{pix}', o.pix ? ' no Pix' : '')
     .replaceAll('{frete}', o.frete_gratis ? '🚚 Frete grátis' : '')
-    .replaceAll('{cupom}', o.cupom ? textoCupom(o.cupom) : '')
+    .replaceAll('{cupom}', linhaDoCupom(o))
     .replaceAll('{link}', s.link || '[link de afiliado]')
     .replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -360,6 +376,9 @@ function cartao(o) {
         <input placeholder="cole o link meli.la" value="">
         <span class="estado ${pronto ? 'pronto' : 'falta'}">${s.postada ? '✓ postada' : pronto ? 'pronta' : 'sem link'}</span>
       </div>
+      <div class="campo-link">
+        <input class="codigo" placeholder="🎟️ código do cupom (opcional)" value="">
+      </div>
       <pre class="msg"></pre>
       <div class="acoes">
         <button class="zap" data-a="enviar" ${pronto ? '' : 'disabled title="Falta o link"'}>Enviar no WhatsApp</button>
@@ -373,6 +392,10 @@ function cartao(o) {
   el.querySelector('pre.msg').textContent = mensagem(o);
   const inp = el.querySelector('input');
   inp.value = s.link || ''; inp.classList.toggle('ok', pronto);
+  const cod = el.querySelector('input.codigo');
+  cod.value = s.codigo || '';
+  if (!s.codigo && LS.get('codigoPadrao', '')) cod.placeholder = `🎟️ ${LS.get('codigoPadrao', '').toUpperCase()} (padrão) · "-" para tirar`;
+  cod.addEventListener('change', () => { s.codigo = cod.value.trim(); salvar(); desenhar(); });
   inp.addEventListener('change', () => {
     const v = inp.value.trim();
     if (v && !linkValido(v)) { toast('Esse não parece um link do ML (meli.la)'); return; }
@@ -468,6 +491,12 @@ $('#modelo').value = LS.get('modelo', MODELO_PADRAO);
 $('#salvarModelo').addEventListener('click', () => { LS.set('modelo', $('#modelo').value); desenhar(); toast('Modelo salvo'); });
 $('#resetModelo').addEventListener('click', () => { LS.set('modelo', MODELO_PADRAO); $('#modelo').value = MODELO_PADRAO; desenhar(); });
 
+$('#codigoPadrao').value = LS.get('codigoPadrao', '');
+$('#codigoPadrao').addEventListener('change', e => {
+  LS.set('codigoPadrao', e.target.value.trim().toUpperCase()); e.target.value = LS.get('codigoPadrao', '');
+  desenhar(); toast(e.target.value ? `Cupom ${e.target.value} em todas as ofertas` : 'Cupom padrão removido');
+});
+$('#limparCodigo').addEventListener('click', () => { $('#codigoPadrao').value = ''; LS.set('codigoPadrao', ''); desenhar(); });
 $('#limparCapt').addEventListener('click', () => {
   if (confirm('Tirar do painel todas as ofertas capturadas da Central?')) { LS.set('capturadas', []); carregar(); }
 });
