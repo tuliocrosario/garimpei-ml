@@ -18,13 +18,31 @@ jobs:
   buscar:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Enquanto o ML não libera o aplicativo, as chaves não existem:
+      # a rodada é pulada sem erro (e sem e-mail de falha).
+      - name: Verificar chaves do ML
+        id: chaves
+        env:
+          ML_CLIENT_ID: ${{ secrets.ML_CLIENT_ID }}
+          ML_CLIENT_SECRET: ${{ secrets.ML_CLIENT_SECRET }}
+        run: |
+          if [ -n "$ML_CLIENT_ID" ] && [ -n "$ML_CLIENT_SECRET" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Chaves do ML ainda não cadastradas (COMO-INSTALAR.md, passos 2 a 5). Rodada pulada."
+          fi
 
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+        if: steps.chaves.outputs.ok == 'true'
+
+      - uses: actions/setup-python@v6
+        if: steps.chaves.outputs.ok == 'true'
         with:
           python-version: "3.12"
 
       - name: Buscar ofertas no Mercado Livre
+        if: steps.chaves.outputs.ok == 'true'
         env:
           ML_CLIENT_ID: ${{ secrets.ML_CLIENT_ID }}
           ML_CLIENT_SECRET: ${{ secrets.ML_CLIENT_SECRET }}
@@ -34,7 +52,7 @@ jobs:
 
       - name: Guardar o novo refresh token do ML
         # O ML troca o refresh token a cada uso; sem isso o robô para de entrar.
-        if: always()
+        if: always() && steps.chaves.outputs.ok == 'true'
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
         run: |
@@ -50,6 +68,7 @@ jobs:
           fi
 
       - name: Publicar painel
+        if: steps.chaves.outputs.ok == 'true'
         run: |
           git config user.name "robo-garimpei"
           git config user.email "robo-garimpei@users.noreply.github.com"
